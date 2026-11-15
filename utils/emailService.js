@@ -77,3 +77,4 @@ export const sendOtpEmail = async (toEmail, otp, purpose) => {
 
   await transporter.sendMail(mailOptions);
 };
+

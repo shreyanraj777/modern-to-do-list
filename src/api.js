@@ -242,3 +242,55 @@ export const deleteTaskApi = async (id) => {
   const data = await response.json();
   return data;
 };
+
+// ==========================================
+// NOTIFICATIONS API METHODS
+// ==========================================
+
+// Fetches all notifications and unread count for the authenticated user.
+export const fetchNotificationsApi = async () => {
+  const response = await fetch(`${API_BASE}/notifications`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to fetch notifications');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Marks a single notification as read on the backend server.
+export const markNotificationReadApi = async (id) => {
+  const response = await fetch(`${API_BASE}/notifications/${id}/read`, {
+    method: 'PATCH',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to mark notification as read');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Marks all notifications for the authenticated user as read.
+export const markAllNotificationsReadApi = async () => {
+  const response = await fetch(`${API_BASE}/notifications/read-all`, {
+    method: 'PATCH',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to mark all notifications as read');
+  }
+
+  const data = await response.json();
+  return data;
+};

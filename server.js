@@ -1,4 +1,4 @@
-// server.js - Node.js Express backend server with Email OTP Authentication and Task Management
+// server.js - Node.js Express backend server with Email OTP Authentication, Task Management, and Smart Reminders
 import express from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
@@ -8,9 +8,11 @@ import bcryptjs from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from './models/User.js';
 import Task from './models/Task.js';
+import Notification from './models/Notification.js';
 import { evaluateTaskOutcome, calculateStats } from './utils/taskHelpers.js';
 import { createAndSendOtp, verifyOtpCode } from './utils/otpHelpers.js';
 import { requireAuth } from './middleware/authMiddleware.js';
+import { calculateReminderSchedule, startReminderScheduler } from './utils/reminderService.js';
 
 dotenv.config();
 
@@ -40,6 +42,9 @@ const seedTasksForUser = async (userId) => {
     const threeDaysLater = new Date(now);
     threeDaysLater.setDate(threeDaysLater.getDate() + 3);
 
+    const reminderSchedule1 = calculateReminderSchedule(tomorrow, now);
+    const reminderSchedule2 = calculateReminderSchedule(threeDaysLater, now);
+
     const welcomeTasks = [
       {
         userId: userId,
@@ -48,6 +53,9 @@ const seedTasksForUser = async (userId) => {
         priority: 'High',
         deadline: tomorrow,
         completed: false,
+        reminderScheduledAt: reminderSchedule1.reminderScheduledAt,
+        reminderMinutes: reminderSchedule1.reminderMinutes,
+        reminderSent: false,
       },
       {
         userId: userId,
@@ -56,6 +64,9 @@ const seedTasksForUser = async (userId) => {
         priority: 'Medium',
         deadline: threeDaysLater,
         completed: false,
+        reminderScheduledAt: reminderSchedule2.reminderScheduledAt,
+        reminderMinutes: reminderSchedule2.reminderMinutes,
+        reminderSent: false,
       },
     ];
 
@@ -79,7 +90,7 @@ const connectDatabase = async () => {
 app.get('/', (req, res) => {
   res.json({
     status: 'ok',
-    message: 'Modern To-Do List MERN Backend with Email OTP Authentication is running',
+    message: 'Modern To-Do List MERN Backend with Email OTP Authentication and Reminders is running',
   });
 });
 
@@ -490,7 +501,7 @@ app.get('/api/stats', requireAuth, async (req, res) => {
   }
 });
 
-// Creates a new task associated with the authenticated user ID.
+// Creates a new task associated with the authenticated user ID and schedules deadline reminder.
 app.post('/api/tasks', requireAuth, async (req, res) => {
   try {
     const { title, description, priority, deadline } = req.body;
@@ -514,6 +525,8 @@ app.post('/api/tasks', requireAuth, async (req, res) => {
     const validPriorities = ['Low', 'Medium', 'High'];
     const chosenPriority = validPriorities.includes(priority) ? priority : 'Medium';
 
+    const reminderSchedule = calculateReminderSchedule(parsedDeadline, new Date());
+
     const newTask = new Task({
       userId: req.userId,
       title: title.trim(),
@@ -521,6 +534,9 @@ app.post('/api/tasks', requireAuth, async (req, res) => {
       priority: chosenPriority,
       deadline: parsedDeadline,
       completed: false,
+      reminderScheduledAt: reminderSchedule.reminderScheduledAt,
+      reminderMinutes: reminderSchedule.reminderMinutes,
+      reminderSent: false,
     });
 
     const initialOutcome = evaluateTaskOutcome(newTask);
@@ -537,7 +553,7 @@ app.post('/api/tasks', requireAuth, async (req, res) => {
   }
 });
 
-// Updates an existing task belonging to the authenticated user.
+// Updates an existing task belonging to the authenticated user and reschedules reminder if deadline changed.
 app.put('/api/tasks/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
@@ -570,12 +586,25 @@ app.put('/api/tasks/:id', requireAuth, async (req, res) => {
       }
     }
 
+    const oldDeadlineStr = task.deadline ? task.deadline.toISOString() : null;
+    const newDeadlineStr = parsedDeadline ? parsedDeadline.toISOString() : null;
+    const deadlineChanged = oldDeadlineStr !== newDeadlineStr;
+
     task.title = title.trim();
     task.description = description !== undefined ? description.trim() : task.description;
     if (priority) {
       task.priority = priority;
     }
     task.deadline = parsedDeadline;
+
+    // Reschedule reminder if deadline was changed.
+    if (deadlineChanged) {
+      const reminderSchedule = calculateReminderSchedule(parsedDeadline, new Date());
+      task.reminderScheduledAt = reminderSchedule.reminderScheduledAt;
+      task.reminderMinutes = reminderSchedule.reminderMinutes;
+      task.reminderSent = false;
+      task.reminderSentAt = null;
+    }
 
     const updatedOutcome = evaluateTaskOutcome(task);
     task.pointsAwarded = updatedOutcome.pointsAwarded;
@@ -629,7 +658,7 @@ app.patch('/api/tasks/:id/toggle', requireAuth, async (req, res) => {
   }
 });
 
-// Deletes a task by ID ensuring it belongs to the authenticated user.
+// Deletes a task by ID ensuring it belongs to the authenticated user and removes pending notifications.
 app.delete('/api/tasks/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
@@ -644,6 +673,12 @@ app.delete('/api/tasks/:id', requireAuth, async (req, res) => {
       });
     }
 
+    // Clean up notifications associated with this deleted task.
+    await Notification.deleteMany({
+      taskId: id,
+      userId: req.userId,
+    });
+
     res.json({
       success: true,
       message: 'Task deleted successfully',
@@ -657,9 +692,99 @@ app.delete('/api/tasks/:id', requireAuth, async (req, res) => {
   }
 });
 
-// Starts the HTTP server after initializing database connection.
+// ==========================================
+// NOTIFICATIONS MANAGEMENT ENDPOINTS
+// ==========================================
+
+// Retrieves recent notifications and unread count for the authenticated user.
+app.get('/api/notifications', requireAuth, async (req, res) => {
+  try {
+    const notifications = await Notification.find({
+      userId: req.userId,
+    })
+      .sort({
+        createdAt: -1,
+      })
+      .limit(50);
+
+    const unreadCount = await Notification.countDocuments({
+      userId: req.userId,
+      isRead: false,
+    });
+
+    res.json({
+      notifications: notifications,
+      unreadCount: unreadCount,
+    });
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    res.status(500).json({
+      error: 'Failed to fetch notifications',
+    });
+  }
+});
+
+// Marks a single notification as read for the authenticated user.
+app.patch('/api/notifications/:id/read', requireAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const notification = await Notification.findOneAndUpdate(
+      {
+        _id: id,
+        userId: req.userId,
+      },
+      {
+        isRead: true,
+      },
+      {
+        new: true,
+      }
+    );
+
+    if (!notification) {
+      return res.status(404).json({
+        error: 'Notification not found or access denied',
+      });
+    }
+
+    res.json(notification);
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({
+      error: 'Failed to mark notification as read',
+    });
+  }
+});
+
+// Marks all notifications belonging to the authenticated user as read.
+app.patch('/api/notifications/read-all', requireAuth, async (req, res) => {
+  try {
+    await Notification.updateMany(
+      {
+        userId: req.userId,
+        isRead: false,
+      },
+      {
+        isRead: true,
+      }
+    );
+
+    res.json({
+      success: true,
+      message: 'All notifications marked as read',
+    });
+  } catch (error) {
+    console.error('Error marking all notifications as read:', error);
+    res.status(500).json({
+      error: 'Failed to mark notifications as read',
+    });
+  }
+});
+
+// Starts the HTTP server after initializing database connection and starting background reminder scheduler.
 const startServer = async () => {
   await connectDatabase();
+  startReminderScheduler();
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });

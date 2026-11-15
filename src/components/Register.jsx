@@ -208,3 +208,4 @@ function Register({ onRegisterSuccess, onSwitchToLogin }) {
 }
 
 export default Register;
+

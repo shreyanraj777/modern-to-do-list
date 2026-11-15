@@ -4,6 +4,7 @@
 @import './taskForm.css';
 @import './taskList.css';
 @import './auth.css';
+@import './notifications.css';
 
 :root {
   --bg-app: #f1f5f9;

@@ -1,5 +1,5 @@
-// App.jsx - Main Application Component for Modern To-Do List with Email OTP Authentication
-import React, { useState, useEffect } from 'react';
+// App.jsx - Main Application Component for Modern To-Do List with Email OTP Authentication and Reminders
+import React, { useState, useEffect, useRef } from 'react';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import Stats from './components/Stats';
@@ -17,6 +17,9 @@ import {
   updateTaskApi,
   toggleTaskCompleteApi,
   deleteTaskApi,
+  fetchNotificationsApi,
+  markNotificationReadApi,
+  markAllNotificationsReadApi,
 } from './api';
 
 // Helper function to format date to local YYYY-MM-DD string.
@@ -158,6 +161,18 @@ function App() {
   const [isCompact, setIsCompact] = useState(true);
   const [toasts, setToasts] = useState([]);
 
+  // Notifications state
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [notificationPermission, setNotificationPermission] = useState(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      return Notification.permission;
+    }
+    return 'denied';
+  });
+
+  const notifiedIdsRef = useRef(new Set());
+
   // Shows interactive toast notifications.
   const showToast = (message, tone = 'info') => {
     const id = Date.now() + Math.random();
@@ -195,6 +210,103 @@ function App() {
     }
   };
 
+  // Loads recent notifications and triggers browser and in-app alerts for newly arrived reminders.
+  const loadNotifications = async () => {
+    try {
+      const data = await fetchNotificationsApi();
+      const list = data.notifications || [];
+      const unread = data.unreadCount || 0;
+
+      // Check for newly arrived unread notifications to alert user once per session.
+      for (const notif of list) {
+        const notifId = notif.id || notif._id;
+        if (!notif.isRead && !notifiedIdsRef.current.has(notifId)) {
+          notifiedIdsRef.current.add(notifId);
+
+          // Trigger native browser notification if permission has been granted.
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              new Notification('Task Deadline Reminder', {
+                body: notif.message,
+                icon: '/favicon.svg',
+              });
+            } catch (notifyErr) {
+              console.error('Browser notification display error:', notifyErr);
+            }
+          }
+
+          // In-app alert fallback.
+          showToast(notif.message, 'warning');
+        }
+      }
+
+      setNotifications(list);
+      setUnreadNotificationsCount(unread);
+    } catch (notifErr) {
+      console.error('Failed to load notifications:', notifErr);
+    }
+  };
+
+  // Requests browser notification permission following an explicit user action.
+  const handleRequestNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      showToast('Browser notifications are not supported by this browser.', 'warning');
+      return;
+    }
+
+    try {
+      const result = await Notification.requestPermission();
+      setNotificationPermission(result);
+
+      if (result === 'granted') {
+        showToast('Desktop notifications enabled!', 'success');
+      } else if (result === 'denied') {
+        showToast('Desktop notifications blocked. In-app alerts remain active.', 'info');
+      }
+    } catch (permErr) {
+      console.error('Permission request error:', permErr);
+    }
+  };
+
+  // Marks a single notification item as read both on the backend and in local state.
+  const handleMarkNotificationRead = async (id) => {
+    try {
+      await markNotificationReadApi(id);
+      setNotifications((prev) =>
+        prev.map((item) => {
+          const itemId = item.id || item._id;
+          if (itemId === id) {
+            return {
+              ...item,
+              isRead: true,
+            };
+          }
+          return item;
+        })
+      );
+      setUnreadNotificationsCount((prev) => Math.max(0, prev - 1));
+    } catch (err) {
+      console.error('Failed to mark notification as read:', err);
+    }
+  };
+
+  // Marks all notifications as read both on the backend and in local state.
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await markAllNotificationsReadApi();
+      setNotifications((prev) =>
+        prev.map((item) => ({
+          ...item,
+          isRead: true,
+        }))
+      );
+      setUnreadNotificationsCount(0);
+      showToast('All notifications marked as read', 'info');
+    } catch (err) {
+      console.error('Failed to mark all notifications as read:', err);
+    }
+  };
+
   // Verifies existing session cookie with backend on initial application load.
   useEffect(() => {
     let isMounted = true;
@@ -206,6 +318,7 @@ function App() {
         if (isMounted && response && response.user) {
           setCurrentUser(response.user);
           loadTasks();
+          loadNotifications();
         }
       } catch (err) {
         if (isMounted) {
@@ -225,6 +338,21 @@ function App() {
       isMounted = false;
     };
   }, []);
+
+  // Sets up recurring periodic polling for task notifications while authenticated.
+  useEffect(() => {
+    if (!currentUser) {
+      return;
+    }
+
+    const pollingInterval = setInterval(() => {
+      loadNotifications();
+    }, 15000);
+
+    return () => {
+      clearInterval(pollingInterval);
+    };
+  }, [currentUser]);
 
   // Handles successful registration trigger transitioning user to OTP verification view.
   const handleRegisterSuccess = ({ email, purpose }) => {
@@ -251,6 +379,7 @@ function App() {
     setCurrentUser(user);
     setAuthView('login');
     loadTasks();
+    loadNotifications();
     showToast(`Welcome, ${user.name}!`, 'success');
   };
 
@@ -263,6 +392,9 @@ function App() {
     } finally {
       setCurrentUser(null);
       setTasks([]);
+      setNotifications([]);
+      setUnreadNotificationsCount(0);
+      notifiedIdsRef.current.clear();
       setAuthView('login');
       showToast('Logged out successfully.', 'info');
     }
@@ -281,6 +413,7 @@ function App() {
       const prependTask = (prevTasks) => [created, ...prevTasks];
       setTasks(prependTask);
       showToast(`Added: "${taskData.title}"`, 'success');
+      loadNotifications();
     } catch (err) {
       console.error('Failed to create task:', err);
       setErrorMessage(err.message || 'Failed to create task');
@@ -302,6 +435,7 @@ function App() {
       const applyUpdate = (prevTasks) => prevTasks.map(mapUpdatedTask);
       setTasks(applyUpdate);
       showToast('Task updated successfully', 'info');
+      loadNotifications();
     } catch (err) {
       console.error('Failed to update task:', err);
       setErrorMessage(err.message || 'Failed to update task');
@@ -347,6 +481,7 @@ function App() {
       const applyDelete = (prevTasks) => prevTasks.filter(filterOutDeleted);
       setTasks(applyDelete);
       showToast('Task deleted', 'warning');
+      loadNotifications();
     } catch (err) {
       console.error('Failed to delete task:', err);
       setErrorMessage(err.message || 'Failed to delete task');
@@ -459,6 +594,12 @@ function App() {
         onToggleCompact={() => setIsCompact(!isCompact)}
         currentUser={currentUser}
         onLogout={handleLogout}
+        notifications={notifications}
+        unreadCount={unreadNotificationsCount}
+        onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+        notificationPermission={notificationPermission}
+        onRequestNotificationPermission={handleRequestNotificationPermission}
       />
 
       {errorMessage && (

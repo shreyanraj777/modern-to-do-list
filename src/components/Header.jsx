@@ -1,5 +1,6 @@
-// Header.jsx - Compact top bar with live date, gamification metrics, user profile, and logout
+// Header.jsx - Compact top bar with live date, gamification metrics, notifications, user profile, and logout
 import React from 'react';
+import NotificationBell from './NotificationBell';
 
 // Formats today's date into a readable string (e.g., "Wed, Oct 25").
 const formatCurrentDate = () => {
@@ -18,6 +19,12 @@ function Header({
   onToggleCompact,
   currentUser = null,
   onLogout,
+  notifications = [],
+  unreadCount = 0,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  notificationPermission = 'default',
+  onRequestNotificationPermission,
 }) {
   const currentDateStr = formatCurrentDate();
   const pointsFormatted = points > 0 ? `+${points} pts` : `${points} pts`;
@@ -61,6 +68,17 @@ function Header({
             <span>{isCompact ? '⊞' : '⊟'}</span>
             <span>{isCompact ? 'Normal' : 'Compact'}</span>
           </button>
+        )}
+
+        {currentUser && (
+          <NotificationBell
+            notifications={notifications}
+            unreadCount={unreadCount}
+            onMarkAsRead={onMarkNotificationRead}
+            onMarkAllAsRead={onMarkAllNotificationsRead}
+            permissionStatus={notificationPermission}
+            onRequestPermission={onRequestNotificationPermission}
+          />
         )}
 
         {currentUser && (

@@ -154,3 +154,4 @@ export const verifyOtpCode = async (email, enteredOtp, purpose) => {
     isValid: true,
   };
 };
+
