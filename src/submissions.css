@@ -1,0 +1,733 @@
+/* submissions.css - Styling for DeptFlow Assignment Submissions, Modals, Professor Feedback, and HOD Approval Queue */
+
+/* Modal Overlays & Cards */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  z-index: 9999;
+  animation: fadeInModal 0.15s ease-out;
+}
+
+@keyframes fadeInModal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.modal-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: scaleUpModal 0.15s ease-out;
+}
+
+@keyframes scaleUpModal {
+  from {
+    transform: scale(0.96);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.submission-modal-card {
+  max-width: 600px;
+}
+
+.review-modal-card {
+  max-width: 680px;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-hover);
+}
+
+.modal-pretitle {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--primary);
+  letter-spacing: 0.6px;
+}
+
+.modal-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-top: 2px;
+}
+
+.modal-close-btn {
+  background: transparent;
+  border: none;
+  font-size: 1.1rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.modal-close-btn:hover {
+  background-color: #e2e8f0;
+  color: var(--text-main);
+}
+
+.modal-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Submission Meta Bar */
+.submission-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 12px;
+  background-color: var(--bg-hover);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 0.775rem;
+  color: var(--text-muted);
+  align-items: center;
+}
+
+.submission-meta-bar strong {
+  color: var(--text-main);
+}
+
+/* Status Pills */
+.submission-status-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.725rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pill-submitted {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.pill-revision_requested {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.pill-approved_by_professor {
+  background-color: #d1fae5;
+  color: #047857;
+}
+
+.pill-approved_by_hod {
+  background-color: #e0e7ff;
+  color: #4338ca;
+}
+
+/* Alert Banners */
+.revision-alert-banner {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.revision-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #b45309;
+}
+
+.revision-alert-comments {
+  font-size: 0.825rem;
+  color: #78350f;
+  font-style: italic;
+  background-color: rgba(254, 243, 199, 0.6);
+  padding: 6px 10px;
+  border-radius: 4px;
+  border-left: 3px solid #f59e0b;
+}
+
+.revision-alert-marks {
+  font-size: 0.775rem;
+  color: #92400e;
+}
+
+.approved-alert-banner {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.approved-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: #065f46;
+}
+
+.approved-alert-text {
+  font-size: 0.825rem;
+  color: #047857;
+}
+
+.approved-alert-comments {
+  font-size: 0.8rem;
+  color: #064e3b;
+  font-style: italic;
+}
+
+/* Forms & Inputs */
+.submission-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.submission-textarea {
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.825rem;
+  resize: vertical;
+  background-color: #fff;
+  transition: var(--transition);
+}
+
+.submission-textarea:focus {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+}
+
+.submission-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Attempts History Timeline */
+.attempts-history-section {
+  border-top: 1px solid var(--border-color);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.attempts-history-heading {
+  font-size: 0.825rem;
+  font-weight: 700;
+  color: var(--text-main);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.attempts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.attempt-card {
+  background-color: var(--bg-hover);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attempt-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.attempt-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.attempt-number-badge {
+  background-color: #e2e8f0;
+  color: #334155;
+  font-size: 0.725rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.attempt-time {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.attempt-status-tag {
+  font-size: 0.675rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.tag-submitted {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.tag-revision_requested {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.tag-approved_by_professor {
+  background-color: #d1fae5;
+  color: #047857;
+}
+
+.tag-approved_by_hod {
+  background-color: #e0e7ff;
+  color: #4338ca;
+}
+
+.attempt-submission-content {
+  font-size: 0.8rem;
+  color: var(--text-main);
+  background-color: #fff;
+  border: 1px solid var(--border-color);
+  padding: 6px 8px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.attempt-feedback-box {
+  background-color: #fffbeb;
+  border: 1px dashed #fcd34d;
+  border-radius: 4px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.feedback-box-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.feedback-marks-badge {
+  background-color: #fef3c7;
+  color: #78350f;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+}
+
+.feedback-comments-text {
+  font-size: 0.775rem;
+  color: #78350f;
+  font-style: italic;
+}
+
+.feedback-time {
+  font-size: 0.675rem;
+  color: #a16207;
+  text-align: right;
+}
+
+.attempt-hod-box {
+  background-color: #e0e7ff;
+  border: 1px dashed #c7d2fe;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 0.75rem;
+  color: #3730a3;
+  font-style: italic;
+}
+
+/* Badges on TaskItem */
+.badge-marks {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
+.submission-pill {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.submission-pill-submitted {
+  background-color: #fef3c7;
+  color: #b45309;
+}
+
+.submission-pill-revision_requested {
+  background-color: #fee2e2;
+  color: #dc2626;
+  animation: pulseRevision 1.6s infinite ease-in-out;
+}
+
+@keyframes pulseRevision {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.submission-pill-approved_by_professor {
+  background-color: #d1fae5;
+  color: #047857;
+}
+
+.submission-pill-approved_by_hod {
+  background-color: #e0e7ff;
+  color: #4338ca;
+}
+
+/* Revision Banner on Task Card */
+.task-revision-banner {
+  margin-top: 6px;
+  padding: 6px 10px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.task-revision-banner:hover {
+  background-color: #fee2e2;
+}
+
+.task-revision-banner-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-revision-tag {
+  font-size: 0.675rem;
+  font-weight: 700;
+  background-color: #ef4444;
+  color: #fff;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.task-revision-comment {
+  font-size: 0.75rem;
+  color: #991b1b;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-revision-action-hint {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #dc2626;
+  flex-shrink: 0;
+}
+
+/* Professor & HOD Dashboards */
+.professor-dashboard-section,
+.hod-dashboard-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.section-heading {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.section-subheading {
+  font-size: 0.775rem;
+  color: var(--text-muted);
+}
+
+.active-stat-card {
+  outline: 2px solid var(--primary);
+  background-color: var(--primary-light);
+}
+
+.sub-filter-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-bottom: 2px;
+}
+
+.sub-tab-btn {
+  padding: 5px 12px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-card);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.sub-tab-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.sub-tab-btn.active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.submissions-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.submission-row-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--shadow-xs);
+  transition: var(--transition);
+}
+
+.submission-row-card:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+.submission-row-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.submission-student-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.student-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.student-name {
+  color: var(--text-main);
+}
+
+.student-email {
+  font-size: 0.725rem;
+  color: var(--text-muted);
+}
+
+.attempt-badge {
+  background-color: #e2e8f0;
+  color: #334155;
+  font-size: 0.675rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.submission-task-title {
+  font-size: 0.775rem;
+  color: var(--text-muted);
+}
+
+.submission-task-title span {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.submission-status-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.submission-status-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.submission-timestamp {
+  font-size: 0.675rem;
+  color: var(--text-muted);
+}
+
+.submission-content-preview {
+  font-size: 0.775rem;
+  color: var(--text-main);
+  background-color: var(--bg-hover);
+  padding: 6px 10px;
+  border-radius: 4px;
+  border-left: 3px solid var(--primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.submission-comments-preview {
+  font-size: 0.75rem;
+  color: #78350f;
+  background-color: #fffbeb;
+  padding: 6px 10px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.marks-pill {
+  background-color: #fef3c7;
+  color: #92400e;
+  font-weight: 700;
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: auto;
+}
+
+.submission-hod-preview {
+  font-size: 0.75rem;
+  color: #312e81;
+  background-color: #e0e7ff;
+  padding: 6px 10px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hod-time-pill {
+  font-size: 0.675rem;
+  color: #4338ca;
+  margin-left: auto;
+}
+
+/* Review Modal Internal Components */
+.review-submission-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.submission-text-display {
+  background-color: var(--bg-hover);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.825rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.review-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 12px;
+}
+
+.review-action-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-warning {
+  background-color: #f59e0b;
+  color: #fff;
+  border: 1px solid #d97706;
+}
+
+.btn-warning:hover {
+  background-color: #d97706;
+}

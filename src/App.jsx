@@ -1,4 +1,4 @@
-// App.jsx - Main Application Component for Modern To-Do List with Email OTP Authentication and Reminders
+// App.jsx - Main Application Component for DeptFlow Platform with Assignment Submissions, Professor Reviews, and HOD Approval
 import React, { useState, useEffect, useRef } from 'react';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
@@ -9,6 +9,10 @@ import TaskList from './components/TaskList';
 import Login from './components/Login';
 import Register from './components/Register';
 import OtpVerification from './components/OtpVerification';
+import ForgotPassword from './components/ForgotPassword';
+import StudentSubmissionModal from './components/StudentSubmissionModal';
+import ProfessorDashboard from './components/ProfessorDashboard';
+import HodDashboard from './components/HodDashboard';
 import {
   fetchCurrentUserApi,
   logoutApi,
@@ -20,6 +24,7 @@ import {
   fetchNotificationsApi,
   markNotificationReadApi,
   markAllNotificationsReadApi,
+  fetchMySubmissionsApi,
 } from './api';
 
 // Helper function to format date to local YYYY-MM-DD string.
@@ -148,13 +153,16 @@ const computeCounts = (taskList) => {
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [authView, setAuthView] = useState('login'); // 'login' | 'register' | 'otp'
+  const [authView, setAuthView] = useState('login'); // 'login' | 'register' | 'otp' | 'forgot_password'
   const [otpContext, setOtpContext] = useState({
     email: '',
     purpose: 'login',
   });
 
   const [tasks, setTasks] = useState([]);
+  const [submissionsByTaskId, setSubmissionsByTaskId] = useState({});
+  const [activeSubmissionTask, setActiveSubmissionTask] = useState(null);
+  const [activeView, setActiveView] = useState('tasks'); // 'tasks' | 'professor_dashboard' | 'hod_dashboard'
   const [filter, setFilter] = useState('all');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -208,6 +216,48 @@ function App() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Loads student's submission history and populates lookup map by task ID.
+  const loadStudentSubmissions = async () => {
+    try {
+      const subs = await fetchMySubmissionsApi();
+      const map = {};
+      subs.forEach((s) => {
+        const tId = s.taskId?._id || s.taskId;
+        if (tId) {
+          map[tId] = s;
+        }
+      });
+      setSubmissionsByTaskId(map);
+    } catch (subErr) {
+      console.error('Failed to load student submissions:', subErr);
+    }
+  };
+
+  // Opens the student submission and revision modal dialog for a selected task.
+  const handleOpenSubmissionModal = (task, submission) => {
+    setActiveSubmissionTask({
+      task: task,
+      submission: submission,
+    });
+  };
+
+  // Handles completion of an assignment submission or revision from the modal dialog.
+  const handleSubmissionComplete = (savedSubmission) => {
+    const tId = savedSubmission.taskId?._id || savedSubmission.taskId;
+    setSubmissionsByTaskId((prev) => ({
+      ...prev,
+      [tId]: savedSubmission,
+    }));
+    setActiveSubmissionTask(null);
+    const attempt = savedSubmission.currentAttempt || 1;
+    if (attempt > 1) {
+      showToast(`Revision (Attempt #${attempt}) uploaded successfully!`, 'success');
+    } else {
+      showToast('Assignment submitted successfully!', 'success');
+    }
+    loadNotifications();
   };
 
   // Loads recent notifications and triggers browser and in-app alerts for newly arrived reminders.
@@ -317,7 +367,15 @@ function App() {
         const response = await fetchCurrentUserApi();
         if (isMounted && response && response.user) {
           setCurrentUser(response.user);
+          if (response.user.role === 'professor') {
+            setActiveView('professor_dashboard');
+          } else if (response.user.role === 'hod') {
+            setActiveView('hod_dashboard');
+          } else {
+            setActiveView('tasks');
+          }
           loadTasks();
+          loadStudentSubmissions();
           loadNotifications();
         }
       } catch (err) {
@@ -374,11 +432,25 @@ function App() {
     showToast('Verification code sent to your email.', 'info');
   };
 
+  // Handles successful password reset redirecting user to login with a success message.
+  const handlePasswordResetSuccess = () => {
+    setAuthView('login');
+    showToast('Password reset successfully. Please sign in with your new password.', 'success');
+  };
+
   // Handles successful OTP verification logging user in and loading tasks.
   const handleVerificationSuccess = (user) => {
     setCurrentUser(user);
+    if (user.role === 'professor') {
+      setActiveView('professor_dashboard');
+    } else if (user.role === 'hod') {
+      setActiveView('hod_dashboard');
+    } else {
+      setActiveView('tasks');
+    }
     setAuthView('login');
     loadTasks();
+    loadStudentSubmissions();
     loadNotifications();
     showToast(`Welcome, ${user.name}!`, 'success');
   };
@@ -392,6 +464,9 @@ function App() {
     } finally {
       setCurrentUser(null);
       setTasks([]);
+      setSubmissionsByTaskId({});
+      setActiveSubmissionTask(null);
+      setActiveView('tasks');
       setNotifications([]);
       setUnreadNotificationsCount(0);
       notifiedIdsRef.current.clear();
@@ -521,6 +596,7 @@ function App() {
           <Login
             onLoginSuccess={handleLoginSuccess}
             onSwitchToRegister={() => setAuthView('register')}
+            onForgotPassword={() => setAuthView('forgot_password')}
           />
         )}
 
@@ -537,6 +613,13 @@ function App() {
             purpose={otpContext.purpose}
             onVerificationSuccess={handleVerificationSuccess}
             onBackToAuth={() => setAuthView('login')}
+          />
+        )}
+
+        {authView === 'forgot_password' && (
+          <ForgotPassword
+            onResetSuccess={handlePasswordResetSuccess}
+            onBackToLogin={() => setAuthView('login')}
           />
         )}
       </div>
@@ -620,37 +703,65 @@ function App() {
           currentFilter={filter}
           onSelectFilter={setFilter}
           counts={counts}
+          currentUser={currentUser}
+          activeView={activeView}
+          onSelectView={setActiveView}
         />
 
         <main className="main-content">
-          <div className="stats-progress-wrapper">
-            <Stats
-              total={counts.all}
-              completed={counts.completed}
-              pending={counts.pending}
-              overdue={counts.overdue}
-              currentFilter={filter}
-              onSelectFilter={setFilter}
-            />
+          {activeView === 'professor_dashboard' && (
+            <ProfessorDashboard onToast={showToast} />
+          )}
 
-            <ProgressBar
-              total={counts.all}
-              completed={counts.completed}
-            />
-          </div>
+          {activeView === 'hod_dashboard' && (
+            <HodDashboard onToast={showToast} />
+          )}
 
-          <TaskInput onAddTask={handleAddTask} />
+          {activeView === 'tasks' && (
+            <>
+              <div className="stats-progress-wrapper">
+                <Stats
+                  total={counts.all}
+                  completed={counts.completed}
+                  pending={counts.pending}
+                  overdue={counts.overdue}
+                  currentFilter={filter}
+                  onSelectFilter={setFilter}
+                />
 
-          <TaskList
-            tasks={filteredTasks}
-            onToggleComplete={handleToggleComplete}
-            onDeleteTask={handleDeleteTask}
-            onUpdateTask={handleUpdateTask}
-            currentFilter={filter}
-            isLoading={isLoading}
-          />
+                <ProgressBar
+                  total={counts.all}
+                  completed={counts.completed}
+                />
+              </div>
+
+              <TaskInput onAddTask={handleAddTask} currentUser={currentUser} />
+
+              <TaskList
+                tasks={filteredTasks}
+                onToggleComplete={handleToggleComplete}
+                onDeleteTask={handleDeleteTask}
+                onUpdateTask={handleUpdateTask}
+                currentFilter={filter}
+                isLoading={isLoading}
+                submissionsByTaskId={submissionsByTaskId}
+                onOpenSubmission={handleOpenSubmissionModal}
+                currentUser={currentUser}
+              />
+            </>
+          )}
         </main>
       </div>
+
+      {/* Student Assignment Submission and Revision Modal Dialog */}
+      {activeSubmissionTask && (
+        <StudentSubmissionModal
+          task={activeSubmissionTask.task}
+          existingSubmission={activeSubmissionTask.submission}
+          onClose={() => setActiveSubmissionTask(null)}
+          onSubmissionComplete={handleSubmissionComplete}
+        />
+      )}
     </div>
   );
 }

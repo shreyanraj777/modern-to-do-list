@@ -15,6 +15,9 @@ function TaskList({
   onUpdateTask,
   currentFilter = 'all',
   isLoading = false,
+  submissionsByTaskId = {},
+  onOpenSubmission = null,
+  currentUser = null,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -175,6 +178,7 @@ function TaskList({
           <ul className="task-list">
             {processedTasks.map((task) => {
               const key = task.id || task._id;
+              const sub = submissionsByTaskId[key] || null;
               return (
                 <TaskItem
                   key={key}
@@ -182,6 +186,9 @@ function TaskList({
                   onToggleComplete={onToggleComplete}
                   onDeleteTask={onDeleteTask}
                   onUpdateTask={onUpdateTask}
+                  submission={sub}
+                  onOpenSubmission={onOpenSubmission}
+                  currentUser={currentUser}
                 />
               );
             })}

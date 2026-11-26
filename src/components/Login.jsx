@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { loginApi } from '../api';
 
-function Login({ onLoginSuccess, onSwitchToRegister }) {
+function Login({ onLoginSuccess, onSwitchToRegister, onForgotPassword }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -128,6 +128,17 @@ function Login({ onLoginSuccess, onSwitchToRegister }) {
             disabled={isLoading}
           >
             Create an Account
+          </button>
+        </div>
+
+        <div className="auth-footer">
+          <button
+            type="button"
+            className="auth-link-btn"
+            onClick={onForgotPassword}
+            disabled={isLoading}
+          >
+            Forgot Password?
           </button>
         </div>
       </div>

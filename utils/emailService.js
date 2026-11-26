@@ -47,8 +47,12 @@ export const sendOtpEmail = async (toEmail, otp, purpose) => {
   const transporter = createTransporter();
   const fromAddress = process.env.EMAIL_FROM || process.env.SMTP_USER;
 
-  const isRegistration = purpose === 'registration';
-  const actionTitle = isRegistration ? 'Email Verification' : 'Login Authentication';
+  const actionTitle =
+    purpose === 'registration'
+      ? 'Email Verification'
+      : purpose === 'password_reset'
+      ? 'Password Reset'
+      : 'Login Authentication';
   const subject = `Your Modern To-Do Verification Code: ${actionTitle}`;
 
   const htmlContent = `

@@ -1,7 +1,7 @@
-// models/User.js - Mongoose Schema for User accounts with email verification and password hashing
+// models/User.js - Mongoose Schema for DeptFlow User accounts supporting Student, Professor, and HOD roles
 import mongoose from 'mongoose';
 
-// Schema definition for registered user accounts.
+// Schema definition for registered DeptFlow user accounts supporting role-based access.
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -20,6 +20,12 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: true,
+    },
+    role: {
+      type: String,
+      enum: ['student', 'professor', 'hod'],
+      default: 'student',
+      index: true,
     },
     isVerified: {
       type: Boolean,
@@ -49,4 +55,3 @@ userSchema.set('toJSON', {
 const User = mongoose.model('User', userSchema);
 
 export default User;
-

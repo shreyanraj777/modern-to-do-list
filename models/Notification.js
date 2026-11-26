@@ -1,7 +1,7 @@
 // models/Notification.js - Mongoose Schema for persistent task deadline reminders and in-app notifications
 import mongoose from 'mongoose';
 
-// Schema definition for notification records triggered by scheduled task deadline reminders.
+// Schema definition for notification records triggered by scheduled task deadline reminders and assignment reviews.
 const notificationSchema = new mongoose.Schema(
   {
     userId: {
@@ -23,12 +23,11 @@ const notificationSchema = new mongoose.Schema(
     },
     deadline: {
       type: Date,
-      required: true,
+      default: null,
     },
     reminderMinutes: {
       type: Number,
-      required: true,
-      enum: [15, 30],
+      default: null,
     },
     message: {
       type: String,
@@ -41,7 +40,7 @@ const notificationSchema = new mongoose.Schema(
     },
     scheduledFor: {
       type: Date,
-      required: true,
+      default: Date.now,
     },
   },
   {

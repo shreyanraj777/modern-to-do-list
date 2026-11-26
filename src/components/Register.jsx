@@ -1,10 +1,11 @@
-// Register.jsx - User registration form component with client validation and OTP trigger
+// Register.jsx - User registration form component with client validation, role selection, and OTP trigger
 import React, { useState } from 'react';
 import { registerApi } from '../api';
 
 function Register({ onRegisterSuccess, onSwitchToLogin }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [role, setRole] = useState('student');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -24,6 +25,11 @@ function Register({ onRegisterSuccess, onSwitchToLogin }) {
     if (errorMessage) {
       setErrorMessage('');
     }
+  };
+
+  // Handles selection changes for the role field.
+  const handleRoleChange = (e) => {
+    setRole(e.target.value);
   };
 
   // Handles input changes for the password field.
@@ -87,6 +93,7 @@ function Register({ onRegisterSuccess, onSwitchToLogin }) {
       const response = await registerApi({
         name: trimmedName,
         email: trimmedEmail,
+        role: role,
         password: password,
         confirmPassword: confirmPassword,
       });
@@ -150,6 +157,23 @@ function Register({ onRegisterSuccess, onSwitchToLogin }) {
               onChange={handleEmailChange}
               disabled={isLoading}
             />
+          </div>
+
+          <div className="auth-field-group">
+            <label className="auth-label" htmlFor="register-role">
+              Department Role
+            </label>
+            <select
+              id="register-role"
+              className="auth-input"
+              value={role}
+              onChange={handleRoleChange}
+              disabled={isLoading}
+            >
+              <option value="student">🎓 Student</option>
+              <option value="professor">👨‍🏫 Professor</option>
+              <option value="hod">🏛️ Head of Department (HOD)</option>
+            </select>
           </div>
 
           <div className="auth-field-group">

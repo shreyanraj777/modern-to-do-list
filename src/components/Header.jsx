@@ -84,10 +84,13 @@ function Header({
         {currentUser && (
           <div
             className="header-user-pill"
-            title={`Logged in as ${currentUser.email}`}
+            title={`Logged in as ${currentUser.email} (${currentUser.role || 'student'})`}
           >
-            <span>👤</span>
+            <span>{currentUser.role === 'professor' ? '👨‍🏫' : currentUser.role === 'hod' ? '🏛️' : '🎓'}</span>
             <span>{currentUser.name}</span>
+            <span className="header-role-tag">
+              {currentUser.role === 'professor' ? 'Professor' : currentUser.role === 'hod' ? 'HOD' : 'Student'}
+            </span>
           </div>
         )}
 

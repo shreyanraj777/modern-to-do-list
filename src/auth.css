@@ -263,6 +263,17 @@
   color: var(--text-main);
 }
 
+.header-role-tag {
+  background: #dbeafe;
+  color: #1d4ed8;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.675rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
 .header-logout-btn {
   display: inline-flex;
   align-items: center;
@@ -283,3 +294,20 @@
   border-color: #fecaca;
 }
 
+
+/* Forgot Password — OTP countdown label */
+.otp-countdown {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.otp-countdown-urgent {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* Forgot Password — extra auth-footer row spacing */
+.auth-footer + .auth-footer {
+  margin-top: 4px;
+}

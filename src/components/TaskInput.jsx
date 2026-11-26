@@ -11,13 +11,16 @@ const formatToLocalDateTime = (d) => {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 };
 
-function TaskInput({ onAddTask }) {
+function TaskInput({ onAddTask, currentUser = null }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState('Medium');
   const [deadline, setDeadline] = useState('');
+  const [maxMarks, setMaxMarks] = useState('100');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+
+  const isFaculty = currentUser && (currentUser.role === 'professor' || currentUser.role === 'hod');
 
   const handleTitleChange = (e) => {
     setTitle(e.target.value);
@@ -83,6 +86,7 @@ function TaskInput({ onAddTask }) {
       description: description.trim(),
       priority,
       deadline: validDeadline,
+      maxMarks: isFaculty && maxMarks ? Number(maxMarks) : 100,
     });
 
     setTitle('');
@@ -106,7 +110,7 @@ function TaskInput({ onAddTask }) {
           <input
             type="text"
             className="task-input-main"
-            placeholder="Add task... (press Enter to save)"
+            placeholder={isFaculty ? "Assign department task / assignment... (press Enter to save)" : "Add task... (press Enter to save)"}
             value={title}
             onChange={handleTitleChange}
             aria-label="Task Title"
@@ -190,6 +194,22 @@ function TaskInput({ onAddTask }) {
                   </button>
                 )}
               </div>
+
+              {isFaculty && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Marks:</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    style={{ width: '64px', padding: '2px 6px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)' }}
+                    value={maxMarks}
+                    onChange={(e) => setMaxMarks(e.target.value)}
+                    placeholder="100"
+                    title="Max academic evaluation marks"
+                  />
+                </div>
+              )}
 
               <input
                 id="custom-deadline-input"

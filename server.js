@@ -9,6 +9,7 @@ import jwt from 'jsonwebtoken';
 import User from './models/User.js';
 import Task from './models/Task.js';
 import Notification from './models/Notification.js';
+import Submission from './models/Submission.js';
 import { evaluateTaskOutcome, calculateStats } from './utils/taskHelpers.js';
 import { createAndSendOtp, verifyOtpCode } from './utils/otpHelpers.js';
 import { requireAuth } from './middleware/authMiddleware.js';
@@ -101,7 +102,7 @@ app.get('/', (req, res) => {
 // Registers a new user account, stores password securely, and dispatches email verification OTP.
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { name, email, password, confirmPassword } = req.body;
+    const { name, email, password, confirmPassword, role } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -160,15 +161,20 @@ app.post('/api/auth/register', async (req, res) => {
     const saltRounds = 10;
     const hashedPassword = await bcryptjs.hash(password, saltRounds);
 
+    const validRoles = ['student', 'professor', 'hod'];
+    const chosenRole = validRoles.includes(role) ? role : 'student';
+
     if (existingUser && !existingUser.isVerified) {
       existingUser.name = name.trim();
       existingUser.password = hashedPassword;
+      existingUser.role = chosenRole;
       await existingUser.save();
     } else {
       const newUser = new User({
         name: name.trim(),
         email: normalizedEmail,
         password: hashedPassword,
+        role: chosenRole,
         isVerified: false,
       });
       await newUser.save();
@@ -356,6 +362,7 @@ app.post('/api/auth/verify-otp', async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role || 'student',
       },
     });
   } catch (error) {
@@ -423,6 +430,120 @@ app.post('/api/auth/resend-otp', async (req, res) => {
 });
 
 // Logs out the authenticated user by clearing the HTTP-only authentication cookie.
+// Sends a password reset OTP to the user's registered and verified email address.
+app.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        error: 'Email address is required.',
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'No account found with this email address.',
+      });
+    }
+
+    if (!user.isVerified) {
+      return res.status(400).json({
+        error: 'This account is not yet verified. Please complete registration first.',
+      });
+    }
+
+    await createAndSendOtp(normalizedEmail, 'password_reset');
+
+    return res.status(200).json({
+      success: true,
+      email: normalizedEmail,
+      message: 'A password reset code has been sent to your email.',
+    });
+  } catch (err) {
+    if (err.code === 'EMAIL_NOT_CONFIGURED') {
+      return res.status(503).json({
+        error: 'Email service is not configured. Contact the administrator.',
+        code: 'EMAIL_NOT_CONFIGURED',
+      });
+    }
+
+    if (err.status === 429) {
+      return res.status(429).json({
+        error: err.message,
+      });
+    }
+
+    console.error('Forgot password error:', err.message);
+    return res.status(500).json({
+      error: 'Failed to send reset code. Please try again.',
+    });
+  }
+});
+
+// Verifies OTP and updates the user's password with a new bcrypt-hashed one.
+app.post('/api/auth/reset-password', async (req, res) => {
+  try {
+    const { email, otp, newPassword, confirmPassword } = req.body;
+
+    if (!email || !otp || !newPassword || !confirmPassword) {
+      return res.status(400).json({
+        error: 'Email, verification code, new password, and confirm password are all required.',
+      });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
+        error: 'Passwords do not match.',
+      });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        error: 'Password must be at least 6 characters long.',
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const otpResult = await verifyOtpCode(normalizedEmail, otp, 'password_reset');
+
+    if (!otpResult.isValid) {
+      return res.status(otpResult.status || 400).json({
+        error: otpResult.error,
+      });
+    }
+
+    const user = await User.findOne({
+      email: normalizedEmail,
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'User account not found.',
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    user.password = hashedPassword;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password reset successfully. Please log in with your new password.',
+    });
+  } catch (err) {
+    console.error('Reset password error:', err.message);
+    return res.status(500).json({
+      error: 'Failed to reset password. Please try again.',
+    });
+  }
+});
+
 app.post('/api/auth/logout', (req, res) => {
   const isProduction = process.env.NODE_ENV === 'production';
   res.clearCookie('authToken', {
@@ -444,6 +565,7 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
       id: req.user._id,
       name: req.user.name,
       email: req.user.email,
+      role: req.user.role || 'student',
     },
   });
 });
@@ -452,12 +574,32 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 // USER-SPECIFIC TASK MANAGEMENT ENDPOINTS
 // ==========================================
 
-// Retrieves all tasks belonging strictly to the authenticated user and synchronizes overdue states.
+// Retrieves all tasks belonging to the authenticated user or assigned to the department.
 app.get('/api/tasks', requireAuth, async (req, res) => {
   try {
-    const tasks = await Task.find({
+    let taskFilter = {
       userId: req.userId,
-    }).sort({
+    };
+
+    if (req.user.role === 'student') {
+      taskFilter = {
+        $or: [
+          { userId: req.userId },
+          { assignedBy: { $ne: null } },
+        ],
+      };
+    } else if (req.user.role === 'professor') {
+      taskFilter = {
+        $or: [
+          { userId: req.userId },
+          { assignedBy: req.userId },
+        ],
+      };
+    } else if (req.user.role === 'hod') {
+      taskFilter = {};
+    }
+
+    const tasks = await Task.find(taskFilter).sort({
       createdAt: -1,
     });
 
@@ -504,7 +646,7 @@ app.get('/api/stats', requireAuth, async (req, res) => {
 // Creates a new task associated with the authenticated user ID and schedules deadline reminder.
 app.post('/api/tasks', requireAuth, async (req, res) => {
   try {
-    const { title, description, priority, deadline } = req.body;
+    const { title, description, priority, deadline, maxMarks } = req.body;
 
     if (!title || !title.trim()) {
       return res.status(400).json({
@@ -527,8 +669,14 @@ app.post('/api/tasks', requireAuth, async (req, res) => {
 
     const reminderSchedule = calculateReminderSchedule(parsedDeadline, new Date());
 
+    const isFaculty = req.user.role === 'professor' || req.user.role === 'hod';
+    const assignedByVal = isFaculty ? req.userId : null;
+    const taskMaxMarks = maxMarks && Number(maxMarks) > 0 ? Number(maxMarks) : 100;
+
     const newTask = new Task({
       userId: req.userId,
+      assignedBy: assignedByVal,
+      maxMarks: taskMaxMarks,
       title: title.trim(),
       description: description ? description.trim() : '',
       priority: chosenPriority,
@@ -777,6 +925,363 @@ app.patch('/api/notifications/read-all', requireAuth, async (req, res) => {
     console.error('Error marking all notifications as read:', error);
     res.status(500).json({
       error: 'Failed to mark notifications as read',
+    });
+  }
+});
+
+// ==========================================
+// SUBMISSIONS & PROFESSOR FEEDBACK ENDPOINTS
+// ==========================================
+
+// Creates an initial student assignment submission or uploads a revised attempt.
+app.post('/api/submissions/:taskId', requireAuth, async (req, res) => {
+  try {
+    const { taskId } = req.params;
+    const { submissionText } = req.body;
+
+    if (!submissionText || !submissionText.trim()) {
+      return res.status(400).json({
+        error: 'Submission content or link is required.',
+      });
+    }
+
+    const task = await Task.findById(taskId);
+
+    if (!task) {
+      return res.status(404).json({
+        error: 'Task/Assignment not found.',
+      });
+    }
+
+    const trimmedText = submissionText.trim();
+    let submission = await Submission.findOne({
+      taskId: task._id,
+      studentId: req.userId,
+    });
+
+    if (!submission) {
+      submission = new Submission({
+        taskId: task._id,
+        taskTitle: task.title,
+        studentId: req.user._id,
+        studentName: req.user.name,
+        studentEmail: req.user.email,
+        professorId: task.assignedBy || null,
+        currentAttempt: 1,
+        status: 'submitted',
+        submissionText: trimmedText,
+        submittedAt: new Date(),
+        attempts: [
+          {
+            attemptNumber: 1,
+            submissionText: trimmedText,
+            submittedAt: new Date(),
+            status: 'submitted',
+          },
+        ],
+      });
+    } else {
+      const nextAttemptNumber = (submission.currentAttempt || 1) + 1;
+      submission.currentAttempt = nextAttemptNumber;
+      submission.submissionText = trimmedText;
+      submission.submittedAt = new Date();
+      submission.status = 'submitted';
+      submission.reviewedAt = null;
+      submission.hodApproved = false;
+      submission.hodApprovedAt = null;
+
+      submission.attempts.push({
+        attemptNumber: nextAttemptNumber,
+        submissionText: trimmedText,
+        submittedAt: new Date(),
+        status: 'submitted',
+      });
+    }
+
+    const savedSubmission = await submission.save();
+
+    if (task.assignedBy) {
+      await Notification.create({
+        userId: task.assignedBy,
+        taskId: task._id,
+        taskTitle: task.title,
+        message: `New submission received for "${task.title}" from ${req.user.name} (Attempt ${savedSubmission.currentAttempt}).`,
+      });
+    }
+
+    res.status(201).json(savedSubmission);
+  } catch (error) {
+    console.error('Error submitting assignment:', error);
+    res.status(500).json({
+      error: 'Failed to record assignment submission.',
+    });
+  }
+});
+
+// Retrieves all assignment submissions belonging to the authenticated student.
+app.get('/api/submissions/my', requireAuth, async (req, res) => {
+  try {
+    const submissions = await Submission.find({
+      studentId: req.userId,
+    }).sort({
+      updatedAt: -1,
+    });
+
+    res.json(submissions);
+  } catch (error) {
+    console.error('Error fetching student submissions:', error);
+    res.status(500).json({
+      error: 'Failed to fetch student submissions.',
+    });
+  }
+});
+
+// Retrieves submission record and attempt history for a specific task.
+app.get('/api/submissions/task/:taskId', requireAuth, async (req, res) => {
+  try {
+    const { taskId } = req.params;
+
+    if (req.user.role === 'student') {
+      const submission = await Submission.findOne({
+        taskId: taskId,
+        studentId: req.userId,
+      });
+
+      return res.json(submission || null);
+    }
+
+    const submissions = await Submission.find({
+      taskId: taskId,
+    }).sort({
+      updatedAt: -1,
+    });
+
+    res.json(submissions);
+  } catch (error) {
+    console.error('Error fetching task submission:', error);
+    res.status(500).json({
+      error: 'Failed to fetch task submission.',
+    });
+  }
+});
+
+// Retrieves submissions awaiting review or historical reviews for professors and HOD.
+app.get('/api/submissions/professor', requireAuth, async (req, res) => {
+  try {
+    if (req.user.role !== 'professor' && req.user.role !== 'hod') {
+      return res.status(403).json({
+        error: 'Access denied. Professor or HOD role required.',
+      });
+    }
+
+    const filterQuery = {};
+    if (req.query.status) {
+      filterQuery.status = req.query.status;
+    }
+
+    const submissions = await Submission.find(filterQuery).sort({
+      updatedAt: -1,
+    });
+
+    res.json(submissions);
+  } catch (error) {
+    console.error('Error fetching professor review submissions:', error);
+    res.status(500).json({
+      error: 'Failed to fetch submissions for review.',
+    });
+  }
+});
+
+// Submits professor feedback, assigns academic marks, and approves or requests revision.
+app.post('/api/submissions/:id/feedback', requireAuth, async (req, res) => {
+  try {
+    if (req.user.role !== 'professor' && req.user.role !== 'hod') {
+      return res.status(403).json({
+        error: 'Only professors or HOD can provide review feedback.',
+      });
+    }
+
+    const { id } = req.params;
+    const { comments, marks, action } = req.body;
+
+    if (!comments || !comments.trim()) {
+      return res.status(400).json({
+        error: 'Professor comments and feedback are required.',
+      });
+    }
+
+    if (!action || !['approve', 'request_revision'].includes(action)) {
+      return res.status(400).json({
+        error: 'Valid action required: "approve" or "request_revision".',
+      });
+    }
+
+    const submission = await Submission.findById(id);
+
+    if (!submission) {
+      return res.status(404).json({
+        error: 'Submission record not found.',
+      });
+    }
+
+    const trimmedComments = comments.trim();
+    const parsedMarks = marks !== undefined && marks !== null && marks !== '' ? Number(marks) : null;
+    const reviewDate = new Date();
+
+    submission.professorComments = trimmedComments;
+    submission.academicMarks = parsedMarks;
+    submission.reviewedAt = reviewDate;
+    submission.professorId = req.user._id;
+    submission.professorName = req.user.name;
+
+    // Helper function to find matching attempt for feedback update.
+    const isCurrentAttempt = (att) => {
+      return att.attemptNumber === submission.currentAttempt;
+    };
+
+    const currentAttemptRecord = submission.attempts.find(isCurrentAttempt);
+
+    if (action === 'approve') {
+      submission.status = 'approved_by_professor';
+
+      if (currentAttemptRecord) {
+        currentAttemptRecord.status = 'approved_by_professor';
+        currentAttemptRecord.professorComments = trimmedComments;
+        currentAttemptRecord.academicMarks = parsedMarks;
+        currentAttemptRecord.reviewedAt = reviewDate;
+      }
+
+      await Notification.create({
+        userId: submission.studentId,
+        taskId: submission.taskId,
+        taskTitle: submission.taskTitle,
+        message: `Your submission for "${submission.taskTitle}" has been approved by Prof. ${req.user.name}. (Marks: ${parsedMarks ?? 'N/A'})`,
+      });
+    } else {
+      submission.status = 'revision_requested';
+
+      if (currentAttemptRecord) {
+        currentAttemptRecord.status = 'revision_requested';
+        currentAttemptRecord.professorComments = trimmedComments;
+        currentAttemptRecord.academicMarks = parsedMarks;
+        currentAttemptRecord.reviewedAt = reviewDate;
+      }
+
+      const shortPreview = trimmedComments.length > 70 ? `${trimmedComments.slice(0, 70)}...` : trimmedComments;
+
+      await Notification.create({
+        userId: submission.studentId,
+        taskId: submission.taskId,
+        taskTitle: submission.taskTitle,
+        message: `Revision Requested for "${submission.taskTitle}" by Prof. ${req.user.name}: "${shortPreview}"`,
+      });
+    }
+
+    const savedSubmission = await submission.save();
+    res.json(savedSubmission);
+  } catch (error) {
+    console.error('Error recording professor feedback:', error);
+    res.status(500).json({
+      error: 'Failed to record professor feedback.',
+    });
+  }
+});
+
+// Retrieves submissions awaiting final departmental approval for the HOD.
+app.get('/api/submissions/hod', requireAuth, async (req, res) => {
+  try {
+    if (req.user.role !== 'hod') {
+      return res.status(403).json({
+        error: 'Access denied. HOD role required.',
+      });
+    }
+
+    const submissions = await Submission.find({
+      status: {
+        $in: ['approved_by_professor', 'approved_by_hod'],
+      },
+    }).sort({
+      updatedAt: -1,
+    });
+
+    res.json(submissions);
+  } catch (error) {
+    console.error('Error fetching HOD approval queue:', error);
+    res.status(500).json({
+      error: 'Failed to fetch HOD approval queue.',
+    });
+  }
+});
+
+// Grants final department-level approval for a professor-approved submission.
+app.post('/api/submissions/:id/hod-approve', requireAuth, async (req, res) => {
+  try {
+    if (req.user.role !== 'hod') {
+      return res.status(403).json({
+        error: 'Only HOD can grant final approval.',
+      });
+    }
+
+    const { id } = req.params;
+    const { remarks } = req.body;
+
+    const submission = await Submission.findById(id);
+
+    if (!submission) {
+      return res.status(404).json({
+        error: 'Submission record not found.',
+      });
+    }
+
+    if (submission.status !== 'approved_by_professor') {
+      return res.status(400).json({
+        error: 'Submission must be approved by a professor before HOD approval.',
+      });
+    }
+
+    const trimmedRemarks = remarks && remarks.trim() ? remarks.trim() : 'Final approval granted by HOD';
+    const approvedAt = new Date();
+
+    submission.status = 'approved_by_hod';
+    submission.hodApproved = true;
+    submission.hodApprovedAt = approvedAt;
+    submission.hodRemarks = trimmedRemarks;
+
+    // Helper function to find matching attempt for HOD approval update.
+    const isCurrentAttempt = (att) => {
+      return att.attemptNumber === submission.currentAttempt;
+    };
+
+    const currentAttemptRecord = submission.attempts.find(isCurrentAttempt);
+    if (currentAttemptRecord) {
+      currentAttemptRecord.status = 'approved_by_hod';
+      currentAttemptRecord.hodRemarks = trimmedRemarks;
+      currentAttemptRecord.hodReviewedAt = approvedAt;
+    }
+
+    const savedSubmission = await submission.save();
+
+    await Notification.create({
+      userId: submission.studentId,
+      taskId: submission.taskId,
+      taskTitle: submission.taskTitle,
+      message: `Final HOD Approval granted for "${submission.taskTitle}".`,
+    });
+
+    if (submission.professorId) {
+      await Notification.create({
+        userId: submission.professorId,
+        taskId: submission.taskId,
+        taskTitle: submission.taskTitle,
+        message: `HOD granted final approval for "${submission.taskTitle}" (${submission.studentName}).`,
+      });
+    }
+
+    res.json(savedSubmission);
+  } catch (error) {
+    console.error('Error granting HOD approval:', error);
+    res.status(500).json({
+      error: 'Failed to record HOD approval.',
     });
   }
 });

@@ -61,7 +61,15 @@ const formatForDateTimeInput = (dateStr) => {
   return `${year}-${month}-${day}T${hours}:${minutes}`;
 };
 
-function TaskItem({ task, onToggleComplete, onDeleteTask, onUpdateTask }) {
+function TaskItem({
+  task,
+  onToggleComplete,
+  onDeleteTask,
+  onUpdateTask,
+  submission = null,
+  onOpenSubmission = null,
+  _currentUser = null,
+}) {
   const [isEditing, setIsEditing] = useState(false);
   const [showNote, setShowNote] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
@@ -287,6 +295,24 @@ function TaskItem({ task, onToggleComplete, onDeleteTask, onUpdateTask }) {
 
               {renderStatusBadge()}
 
+              {task.maxMarks && (
+                <span className="badge badge-marks" title="Academic evaluation marks">
+                  🎯 {task.maxMarks} marks
+                </span>
+              )}
+
+              {submission && (
+                <span
+                  className={`badge submission-pill submission-pill-${submission.status}`}
+                  title={`Attempt #${submission.currentAttempt} - Status: ${submission.status}`}
+                >
+                  {submission.status === 'submitted' && `🕒 Review (Att #${submission.currentAttempt})`}
+                  {submission.status === 'revision_requested' && `⚠️ Revision (Att #${submission.currentAttempt})`}
+                  {submission.status === 'approved_by_professor' && `✅ Approved (${submission.academicMarks ?? 'N/A'} pts)`}
+                  {submission.status === 'approved_by_hod' && `🏛️ HOD Approved (${submission.academicMarks ?? 'N/A'} pts)`}
+                </span>
+              )}
+
               {task.description && (
                 <button
                   type="button"
@@ -303,6 +329,17 @@ function TaskItem({ task, onToggleComplete, onDeleteTask, onUpdateTask }) {
 
         {/* Hover Quick Action Buttons */}
         <div className="task-actions">
+          {onOpenSubmission && (
+            <button
+              type="button"
+              className={`btn btn-sm ${submission?.status === 'revision_requested' ? 'btn-danger' : 'btn-primary'}`}
+              onClick={() => onOpenSubmission(task, submission)}
+              title="Submit assignment or view professor feedback"
+            >
+              {submission ? (submission.status === 'revision_requested' ? '🔄 Revise' : '📄 Submission') : '📤 Submit'}
+            </button>
+          )}
+
           <button
             type="button"
             className="btn btn-sm btn-outline"
@@ -331,6 +368,23 @@ function TaskItem({ task, onToggleComplete, onDeleteTask, onUpdateTask }) {
           </button>
         </div>
       </div>
+
+      {/* Revision Required Prominent Alert Banner on Task Card */}
+      {submission && submission.status === 'revision_requested' && (
+        <div
+          className="task-revision-banner"
+          onClick={() => onOpenSubmission && onOpenSubmission(task, submission)}
+          title="Click to view full professor comments and upload revised assignment"
+        >
+          <div className="task-revision-banner-content">
+            <span className="task-revision-tag">⚠️ Revision Required</span>
+            <span className="task-revision-comment">
+              Prof: "{submission.professorComments}"
+            </span>
+          </div>
+          <span className="task-revision-action-hint">Click to Revise →</span>
+        </div>
+      )}
 
       {/* Collapsible Note Drawer */}
       {showNote && task.description && (

@@ -294,3 +294,176 @@ export const markAllNotificationsReadApi = async () => {
   const data = await response.json();
   return data;
 };
+
+// ==========================================
+// SUBMISSIONS & PROFESSOR FEEDBACK API METHODS
+// ==========================================
+
+// Submits an initial student assignment or uploads a revised attempt.
+export const submitAssignmentApi = async (taskId, submissionData) => {
+  const response = await fetch(`${API_BASE}/submissions/${taskId}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include',
+    body: JSON.stringify(submissionData),
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to submit assignment');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Fetches all submissions belonging to the authenticated student.
+export const fetchMySubmissionsApi = async () => {
+  const response = await fetch(`${API_BASE}/submissions/my`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to fetch student submissions');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Fetches the submission and attempt history for a specific task.
+export const fetchTaskSubmissionApi = async (taskId) => {
+  const response = await fetch(`${API_BASE}/submissions/task/${taskId}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to fetch task submission');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Fetches department submissions for professor review, optionally filtered by status.
+export const fetchProfessorSubmissionsApi = async (status = '') => {
+  const queryParam = status ? `?status=${encodeURIComponent(status)}` : '';
+  const response = await fetch(`${API_BASE}/submissions/professor${queryParam}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to fetch professor review submissions');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Submits professor feedback comments, marks, and revision/approval decision.
+export const submitProfessorFeedbackApi = async (submissionId, feedbackData) => {
+  const response = await fetch(`${API_BASE}/submissions/${submissionId}/feedback`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include',
+    body: JSON.stringify(feedbackData),
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to submit professor feedback');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Fetches professor-approved submissions awaiting final HOD approval.
+export const fetchHodSubmissionsApi = async () => {
+  const response = await fetch(`${API_BASE}/submissions/hod`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to fetch HOD approval submissions');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// Grants final HOD approval for a professor-approved submission.
+export const approveHodSubmissionApi = async (submissionId, remarksData) => {
+  const response = await fetch(`${API_BASE}/submissions/${submissionId}/hod-approve`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    credentials: 'include',
+    body: JSON.stringify(remarksData || {}),
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to record HOD approval');
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+// ==========================================
+// FORGOT PASSWORD API METHODS
+// ==========================================
+
+// Sends a password reset OTP to the user's registered email address.
+export const forgotPasswordApi = async (data) => {
+  const response = await fetch(`${API_BASE}/auth/forgot-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    const err = new Error(errorData.error || 'Failed to send reset code');
+    err.code = errorData.code;
+    throw err;
+  }
+
+  const responseData = await response.json();
+  return responseData;
+};
+
+// Verifies OTP and sets a new password for the user's account.
+export const resetPasswordApi = async (data) => {
+  const response = await fetch(`${API_BASE}/auth/reset-password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const errorData = await parseErrorJson(response);
+    throw new Error(errorData.error || 'Failed to reset password');
+  }
+
+  const responseData = await response.json();
+  return responseData;
+};

@@ -1,7 +1,7 @@
-// models/Task.js - Mongoose Schema for Task items with deadlines, priorities, scoring, and reminder schedules
+// models/Task.js - Mongoose Schema for Task/Assignment items with deadlines, priorities, scoring, and department assignment ownership
 import mongoose from 'mongoose';
 
-// Schema definition for Task documents storing task details, deadlines, scoring metrics, and reminder schedules.
+// Schema definition for Task/Assignment documents storing details, deadlines, scoring, and professor assignment details.
 const taskSchema = new mongoose.Schema(
   {
     userId: {
@@ -9,6 +9,16 @@ const taskSchema = new mongoose.Schema(
       ref: 'User',
       index: true,
       default: null,
+    },
+    assignedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+      default: null,
+    },
+    maxMarks: {
+      type: Number,
+      default: 100,
     },
     title: {
       type: String,
